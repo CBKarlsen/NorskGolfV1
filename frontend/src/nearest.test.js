@@ -1,4 +1,4 @@
-import { haversineKm, nearestUnplayed } from "./nearest";
+import { haversineKm, nearestUnplayed, stalePositionWarning } from "./nearest";
 
 const course = (id, latitude, longitude) => ({
 	id,
@@ -68,4 +68,31 @@ test("ignores courses without usable coordinates", () => {
 	const hit = nearestUnplayed([broken, real], [], BERGEN, 0);
 
 	expect(hit.course.id).toBe(2);
+});
+
+const NOW = 1_770_000_000_000;
+
+test("says nothing about a fix that is recent enough to trust", () => {
+	expect(stalePositionWarning(NOW - 30_000, NOW)).toBe(null);
+});
+
+test("stays quiet right up to the threshold, and speaks past it", () => {
+	expect(stalePositionWarning(NOW - 5 * 60_000, NOW)).toBe(null);
+	expect(stalePositionWarning(NOW - 5 * 60_000 - 1, NOW)).not.toBe(null);
+});
+
+test("reports an old fix in minutes below the hour", () => {
+	expect(stalePositionWarning(NOW - 12 * 60_000, NOW)).toBe(
+		"Posisjonen er 12 minutter gammel",
+	);
+});
+
+test("switches to hours, and keeps the singular right", () => {
+	expect(stalePositionWarning(NOW - 60 * 60_000, NOW)).toBe(
+		"Posisjonen er 1 time gammel",
+	);
+	// The ferry case: macOS handed back a fix this old at a claimed 35m accuracy.
+	expect(stalePositionWarning(NOW - 9535 * 1000, NOW)).toBe(
+		"Posisjonen er 3 timer gammel",
+	);
 });
