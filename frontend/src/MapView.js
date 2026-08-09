@@ -13,9 +13,10 @@ import "leaflet/dist/leaflet.css";
 // Icons
 import AddCircleIcon from "@mui/icons-material/AddCircle";
 import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
-import MyLocationIcon from "@mui/icons-material/MyLocation";
+import GolfCourseIcon from "@mui/icons-material/GolfCourse";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import CircularProgress from "@mui/material/CircularProgress";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
@@ -72,9 +73,12 @@ function NearestButton({
 	// Leaflet's own container, and Leaflet binds click/drag/double-tap handlers
 	// on that same container — without disableClickPropagation, a double-tap on
 	// the button zooms the map and a press-drag pans it out from under the
-	// finger. Also doubles as the imperative disable toggle below: writing
-	// straight to the DOM node works immediately, without waiting on a re-render.
+	// finger.
 	const fabRef = useRef(null);
+	// Waiting on a GPS fix, which can take the full 10s timeout. React state
+	// rather than a ref so the label and the spinner can say so — an unchanged
+	// button reads as a broken one.
+	const [pending, setPending] = useState(false);
 
 	useEffect(() => {
 		if (fabRef.current) DomEvent.disableClickPropagation(fabRef.current);
@@ -86,13 +90,16 @@ function NearestButton({
 		};
 	}, [map]);
 
-	const flyToNearest = (position) => {
-		const hit = nearestUnplayed(courses, rounds, position, index);
+	// fromIndex is passed explicitly rather than read from `index`, because the
+	// caller may have just decided to restart the walk — a setIndex in the same
+	// tick would not be visible in this closure.
+	const flyToNearest = (position, fromIndex) => {
+		const hit = nearestUnplayed(courses, rounds, position, fromIndex);
 		if (!hit) {
 			onMessage("Du har spilt alle banene 🎉");
 			return;
 		}
-		setIndex((i) => i + 1);
+		setIndex(fromIndex + 1);
 
 		if (pendingMoveEnd.current) map.off("moveend", pendingMoveEnd.current);
 		const openTargetPopup = () => {
@@ -109,39 +116,48 @@ function NearestButton({
 	};
 
 	const handleClick = () => {
-		// Reuse the position across taps: no second permission prompt, no second
-		// wait on the GPS fix.
-		if (pos) {
-			flyToNearest(pos);
-			return;
-		}
-		// Already waiting on a GPS fix (up to 10s) — a second tap here would fire
-		// a second geolocation request instead of just doing nothing.
-		if (fabRef.current?.disabled) return;
+		// Ask every tap rather than caching the position ourselves. A cache in
+		// component state never expires, so a tab left open while you travel keeps
+		// answering from where you opened it — observed on a ferry, where the
+		// button named a club 66km away because it still held a fix from hours
+		// earlier. maximumAge below is the cache, and unlike ours it has a limit.
+		if (pending) return;
 		if (!navigator.geolocation) {
 			onMessage("Fant ikke posisjonen din");
 			return;
 		}
-		if (fabRef.current) fabRef.current.disabled = true;
+		setPending(true);
 		navigator.geolocation.getCurrentPosition(
 			({ coords }) => {
-				if (fabRef.current) fabRef.current.disabled = false;
+				setPending(false);
 				const next = { lat: coords.latitude, lng: coords.longitude };
+				// Moving invalidates the walk: "5th nearest" from a place you have
+				// left ranks against the wrong list. 1km is past GPS jitter while
+				// standing still, so repeated taps in one spot keep advancing.
+				const moved = !pos || haversineKm(pos, next) > 1;
 				setPos(next);
-				flyToNearest(next);
+				flyToNearest(next, moved ? 0 : index);
 			},
 			() => {
-				if (fabRef.current) fabRef.current.disabled = false;
+				setPending(false);
 				onMessage("Fant ikke posisjonen din");
 			},
-			{ maximumAge: 300000, timeout: 10000 },
+			{ maximumAge: 60000, timeout: 10000 },
 		);
 	};
+
+	// The label carries the whole explanation: a bare crosshair reads as "centre
+	// the map on me", which is the one thing this button does not do. "Neste
+	// bane" after the first tap is also the only hint that tapping again walks
+	// outward through the nearby clubs.
+	let label = index > 0 ? "Neste bane" : "Nærmeste bane";
+	if (pending) label = "Finner posisjon…";
 
 	return (
 		<Fab
 			ref={fabRef}
-			aria-label="Finn nærmeste uspilte bane"
+			variant="extended"
+			disabled={pending}
 			onClick={handleClick}
 			sx={{
 				position: "absolute",
@@ -154,9 +170,15 @@ function NearestButton({
 				bgcolor: "#2E7D32",
 				color: "#fff",
 				"&:hover": { bgcolor: "#1b5e20" },
+				"&.Mui-disabled": { bgcolor: "#2E7D32", color: "#fff", opacity: 0.7 },
 			}}
 		>
-			<MyLocationIcon />
+			{pending ? (
+				<CircularProgress size={20} sx={{ mr: 1, color: "#fff" }} />
+			) : (
+				<GolfCourseIcon sx={{ mr: 1 }} />
+			)}
+			{label}
 		</Fab>
 	);
 }
