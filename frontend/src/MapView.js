@@ -61,6 +61,18 @@ function NearestButton({
 	onMessage,
 }) {
 	const map = useMap();
+	// The moveend handler waiting for the current flyTo to settle. Popup autoPan
+	// fights flyTo for the map position if the popup opens mid-flight, so we
+	// wait for the animation to actually finish. Tracked so a rapid second tap
+	// can cancel the first tap's still-pending handler — otherwise it would
+	// open the previous target's popup once the new flight ends.
+	const pendingMoveEnd = useRef(null);
+
+	useEffect(() => {
+		return () => {
+			if (pendingMoveEnd.current) map.off("moveend", pendingMoveEnd.current);
+		};
+	}, [map]);
 
 	const flyToNearest = (position) => {
 		const hit = nearestUnplayed(courses, rounds, position, index);
@@ -69,11 +81,19 @@ function NearestButton({
 			return;
 		}
 		setIndex(index + 1);
+
+		if (pendingMoveEnd.current) map.off("moveend", pendingMoveEnd.current);
+		const openTargetPopup = () => {
+			pendingMoveEnd.current = null;
+			markerRefs.current[hit.course.id]?.openPopup();
+		};
+		pendingMoveEnd.current = openTargetPopup;
+		map.once("moveend", openTargetPopup);
+
 		map.flyTo([hit.course.latitude, hit.course.longitude], 12, {
 			animate: true,
 			duration: 1.5,
 		});
-		markerRefs.current[hit.course.id]?.openPopup();
 	};
 
 	const handleClick = () => {
