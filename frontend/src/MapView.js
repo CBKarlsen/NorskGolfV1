@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	MapContainer,
 	Marker,
@@ -12,19 +12,23 @@ import "leaflet/dist/leaflet.css";
 // Icons
 import AddCircleIcon from "@mui/icons-material/AddCircle";
 import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
+import MyLocationIcon from "@mui/icons-material/MyLocation";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
+import Fab from "@mui/material/Fab";
 import Paper from "@mui/material/Paper";
 // MUI Imports
 import Skeleton from "@mui/material/Skeleton";
+import Snackbar from "@mui/material/Snackbar";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { csrfHeaders } from "./api";
 import { PlayedIcon, UnplayedIcon } from "./MapIcons";
+import { haversineKm, nearestUnplayed } from "./nearest";
 
 // 1. Map Controller (Kept same)
 function MapController({ focus, onFocusComplete, closePopupTrigger }) {
@@ -44,6 +48,75 @@ function MapController({ focus, onFocusComplete, closePopupTrigger }) {
 	return null;
 }
 
+// Rendered inside MapContainer so it can drive the map through useMap(), rather
+// than threading a second focus prop through App.js next to the existing one.
+function NearestButton({
+	courses,
+	rounds,
+	markerRefs,
+	pos,
+	setPos,
+	index,
+	setIndex,
+	onMessage,
+}) {
+	const map = useMap();
+
+	const flyToNearest = (position) => {
+		const hit = nearestUnplayed(courses, rounds, position, index);
+		if (!hit) {
+			onMessage("Du har spilt alle banene 🎉");
+			return;
+		}
+		setIndex(index + 1);
+		map.flyTo([hit.course.latitude, hit.course.longitude], 12, {
+			animate: true,
+			duration: 1.5,
+		});
+		markerRefs.current[hit.course.id]?.openPopup();
+	};
+
+	const handleClick = () => {
+		// Reuse the position across taps: no second permission prompt, no second
+		// wait on the GPS fix.
+		if (pos) {
+			flyToNearest(pos);
+			return;
+		}
+		if (!navigator.geolocation) {
+			onMessage("Fant ikke posisjonen din");
+			return;
+		}
+		navigator.geolocation.getCurrentPosition(
+			({ coords }) => {
+				const next = { lat: coords.latitude, lng: coords.longitude };
+				setPos(next);
+				flyToNearest(next);
+			},
+			() => onMessage("Fant ikke posisjonen din"),
+			{ maximumAge: 300000, timeout: 10000 },
+		);
+	};
+
+	return (
+		<Fab
+			aria-label="Finn nærmeste uspilte bane"
+			onClick={handleClick}
+			sx={{
+				position: "absolute",
+				right: 16,
+				bottom: 72, // clears the 56px fixed BottomNavigation in App.js
+				zIndex: 1000, // Leaflet's own panes top out at 700
+				bgcolor: "#2E7D32",
+				color: "#fff",
+				"&:hover": { bgcolor: "#1b5e20" },
+			}}
+		>
+			<MyLocationIcon />
+		</Fab>
+	);
+}
+
 function MapView({ user, focus, onFocusComplete }) {
 	// --- Data State ---
 	const [courses, setCourses] = useState([]);
@@ -58,6 +131,12 @@ function MapView({ user, focus, onFocusComplete }) {
 	const [submitting, setSubmitting] = useState(false);
 
 	const [closeTrigger, setCloseTrigger] = useState(0);
+
+	// --- Nearest-course State ---
+	const [pos, setPos] = useState(null);
+	const [nearestIndex, setNearestIndex] = useState(0);
+	const [message, setMessage] = useState("");
+	const markerRefs = useRef({});
 
 	// --- Initial Fetch ---
 	useEffect(() => {
@@ -124,6 +203,7 @@ function MapView({ user, focus, onFocusComplete }) {
 			if (res.ok) {
 				const newRound = await res.json();
 				setRounds((prev) => [...prev, newRound]);
+				setNearestIndex(0); // the list the index walks just changed
 				handleClose();
 			} else {
 				alert("Kunne ikke lagre runden.");
@@ -181,6 +261,17 @@ function MapView({ user, focus, onFocusComplete }) {
 				{/* Move Zoom Control to bottom right or keep top left */}
 				<ZoomControl position="topleft" />
 
+				<NearestButton
+					courses={courses}
+					rounds={rounds}
+					markerRefs={markerRefs}
+					pos={pos}
+					setPos={setPos}
+					index={nearestIndex}
+					setIndex={setNearestIndex}
+					onMessage={setMessage}
+				/>
+
 				<TileLayer
 					url="https://cartodb-basemaps-{s}.global.ssl.fastly.net/light_all/{z}/{x}/{y}.png"
 					attribution="&copy; OpenStreetMap &copy; CartoDB"
@@ -199,6 +290,9 @@ function MapView({ user, focus, onFocusComplete }) {
 					return (
 						<Marker
 							key={course.id}
+							ref={(m) => {
+								markerRefs.current[course.id] = m;
+							}}
 							position={[course.latitude, course.longitude]}
 							icon={isPlayed ? PlayedIcon : UnplayedIcon}
 						>
@@ -215,6 +309,21 @@ function MapView({ user, focus, onFocusComplete }) {
 									>
 										{course.name || "Ukjent Bane"}
 									</Typography>
+
+									{pos && (
+										<Typography
+											variant="caption"
+											sx={{ display: "block", color: "#757575", mb: 1 }}
+										>
+											{Math.round(
+												haversineKm(pos, {
+													lat: course.latitude,
+													lng: course.longitude,
+												}),
+											)}{" "}
+											km unna
+										</Typography>
+									)}
 
 									{isPlayed ? (
 										<Paper
@@ -378,6 +487,15 @@ function MapView({ user, focus, onFocusComplete }) {
 					</DialogActions>
 				</form>
 			</Dialog>
+
+			<Snackbar
+				open={Boolean(message)}
+				autoHideDuration={4000}
+				onClose={() => setMessage("")}
+				message={message}
+				anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+				sx={{ bottom: 72 }}
+			/>
 		</>
 	);
 }
