@@ -30,7 +30,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { csrfHeaders } from "./api";
 import { PlayedIcon, UnplayedIcon } from "./MapIcons";
-import { haversineKm, nearestUnplayed } from "./nearest";
+import { haversineKm, nearestUnplayed, stalePositionWarning } from "./nearest";
 
 // 1. Map Controller (Kept same)
 function MapController({ focus, onFocusComplete, closePopupTrigger }) {
@@ -120,7 +120,10 @@ function NearestButton({
 		// component state never expires, so a tab left open while you travel keeps
 		// answering from where you opened it — observed on a ferry, where the
 		// button named a club 66km away because it still held a fix from hours
-		// earlier. maximumAge below is the cache, and unlike ours it has a limit.
+		// earlier. maximumAge below asks for a recent one, but it is only a
+		// request: the same ferry proved the platform will ignore it entirely, so
+		// stalePositionWarning checks the timestamp we get back rather than
+		// trusting it.
 		if (pending) return;
 		if (!navigator.geolocation) {
 			onMessage("Fant ikke posisjonen din");
@@ -128,8 +131,10 @@ function NearestButton({
 		}
 		setPending(true);
 		navigator.geolocation.getCurrentPosition(
-			({ coords }) => {
+			({ coords, timestamp }) => {
 				setPending(false);
+				const stale = stalePositionWarning(timestamp, Date.now());
+				if (stale) onMessage(stale);
 				const next = { lat: coords.latitude, lng: coords.longitude };
 				// Moving invalidates the walk: "5th nearest" from a place you have
 				// left ranks against the wrong list. 1km is past GPS jitter while

@@ -40,3 +40,24 @@ export function nearestUnplayed(courses, rounds, pos, index = 0) {
 
 	return ranked[index % ranked.length];
 }
+
+const MINUTE_MS = 60000;
+
+// The Geolocation API may hand back an arbitrarily old fix and still report a
+// tight accuracy, and `maximumAge` is a request the platform is free to ignore:
+// on a ferry mid-fjord, macOS returned a 2h39m-old position at a claimed 35m
+// accuracy even for `maximumAge: 0, enableHighAccuracy: true`. The timestamp is
+// the only thing that gives it away. Returns a Norwegian warning, or null when
+// the fix is recent enough to say nothing about.
+export function stalePositionWarning(timestamp, now, maxAgeMs = 5 * MINUTE_MS) {
+	const ageMs = now - timestamp;
+	if (!(ageMs > maxAgeMs)) return null;
+
+	const minutes = Math.round(ageMs / MINUTE_MS);
+	if (minutes < 60) {
+		return `Posisjonen er ${minutes} ${minutes === 1 ? "minutt" : "minutter"} gammel`;
+	}
+
+	const hours = Math.round(minutes / 60);
+	return `Posisjonen er ${hours} ${hours === 1 ? "time" : "timer"} gammel`;
+}
