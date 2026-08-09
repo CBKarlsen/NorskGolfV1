@@ -1,3 +1,4 @@
+import { DomEvent } from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import {
 	MapContainer,
@@ -67,6 +68,17 @@ function NearestButton({
 	// can cancel the first tap's still-pending handler — otherwise it would
 	// open the previous target's popup once the new flight ends.
 	const pendingMoveEnd = useRef(null);
+	// DOM node of the Fab. MapContainer renders it as a plain child inside
+	// Leaflet's own container, and Leaflet binds click/drag/double-tap handlers
+	// on that same container — without disableClickPropagation, a double-tap on
+	// the button zooms the map and a press-drag pans it out from under the
+	// finger. Also doubles as the imperative disable toggle below: writing
+	// straight to the DOM node works immediately, without waiting on a re-render.
+	const fabRef = useRef(null);
+
+	useEffect(() => {
+		if (fabRef.current) DomEvent.disableClickPropagation(fabRef.current);
+	}, []);
 
 	useEffect(() => {
 		return () => {
@@ -80,7 +92,7 @@ function NearestButton({
 			onMessage("Du har spilt alle banene 🎉");
 			return;
 		}
-		setIndex(index + 1);
+		setIndex((i) => i + 1);
 
 		if (pendingMoveEnd.current) map.off("moveend", pendingMoveEnd.current);
 		const openTargetPopup = () => {
@@ -103,30 +115,42 @@ function NearestButton({
 			flyToNearest(pos);
 			return;
 		}
+		// Already waiting on a GPS fix (up to 10s) — a second tap here would fire
+		// a second geolocation request instead of just doing nothing.
+		if (fabRef.current?.disabled) return;
 		if (!navigator.geolocation) {
 			onMessage("Fant ikke posisjonen din");
 			return;
 		}
+		if (fabRef.current) fabRef.current.disabled = true;
 		navigator.geolocation.getCurrentPosition(
 			({ coords }) => {
+				if (fabRef.current) fabRef.current.disabled = false;
 				const next = { lat: coords.latitude, lng: coords.longitude };
 				setPos(next);
 				flyToNearest(next);
 			},
-			() => onMessage("Fant ikke posisjonen din"),
+			() => {
+				if (fabRef.current) fabRef.current.disabled = false;
+				onMessage("Fant ikke posisjonen din");
+			},
 			{ maximumAge: 300000, timeout: 10000 },
 		);
 	};
 
 	return (
 		<Fab
+			ref={fabRef}
 			aria-label="Finn nærmeste uspilte bane"
 			onClick={handleClick}
 			sx={{
 				position: "absolute",
 				right: 16,
 				bottom: 72, // clears the 56px fixed BottomNavigation in App.js
-				zIndex: 1000, // Leaflet's own panes top out at 700
+				// Also what Leaflet's own .leaflet-top/.leaflet-bottom control corners
+				// (ZoomControl, attribution) use — this only wins that tie via DOM
+				// order, since Leaflet builds those before React renders this.
+				zIndex: 1000,
 				bgcolor: "#2E7D32",
 				color: "#fff",
 				"&:hover": { bgcolor: "#1b5e20" },
@@ -514,7 +538,7 @@ function MapView({ user, focus, onFocusComplete }) {
 				onClose={() => setMessage("")}
 				message={message}
 				anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-				sx={{ bottom: 72 }}
+				sx={{ bottom: 144 }} // clears the Fab (bottom: 72, 56px tall) instead of covering it
 			/>
 		</>
 	);

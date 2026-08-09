@@ -120,7 +120,7 @@ Gotchas:
 React 19 + React Router 7 + Material UI 7 + Leaflet.
 
 - `App.js` — Router, auth check, AppBar + BottomNavigation shell
-- `MapView.js` — Leaflet map of courses (public)
+- `MapView.js` — Leaflet map of courses (public). Any plain DOM control rendered as a child of `MapContainer` (e.g. the nearest-club Fab) needs `DomEvent.disableClickPropagation` from `leaflet` — Leaflet binds its own click/drag/double-tap handlers on the same container div, so without it a tap bubbles up and zooms or pans the map underneath the control.
 - `Overview.js` — Authenticated dashboard: stats, round history
 - `SocialView.js` — Friends and leaderboard
 - `badges.js` — thresholds, rarity tiers and `badgeTitle`, over a normalised `{ clubs, rounds, fylkerComplete, fylkerTotal }`; `fromDashboard` adapts the `/api/overview` body. Consumed by `BadgesDialog.js` and `SocialView.js`. No badge table exists.
