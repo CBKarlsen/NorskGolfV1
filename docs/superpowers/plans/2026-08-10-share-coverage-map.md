@@ -16,7 +16,7 @@
 - **`frontend/src/norway.js` is generated output.** Never hand-edit. It is rebuilt by `python3 scripts/build-norway-map.py`.
 - **Fetches use same-origin relative paths.** `/api/overview`, no base URL.
 - **jsdom has no canvas.** `HTMLCanvasElement.prototype.getContext` returns `null` and `Path2D` / `URL.createObjectURL` / `canvas.toBlob` do not exist. Every test touching the dialog must stub them; every code path must tolerate `getContext` returning `null`.
-- **Run tests from `frontend/`:** `npm test -- --watchAll=false`. Single test: `npm test -- --watchAll=false -t "test name"`.
+- **Run tests from `frontend/`:** `npm test -- --watchAll=false`. Filter by FILE, not test name: `npm test -- --watchAll=false --testPathPattern=shareCard`. Do not use `-t "substring"` to check a task — it silently skips every test whose name lacks the substring, which reads as a pass.
 
 ## File Structure
 
@@ -84,7 +84,7 @@ Note the `${fylke}: ` prefixes — when this fails you want to know *which* fylk
 
 - [ ] **Step 2: Run the test**
 
-Run from `frontend/`: `npm test -- --watchAll=false -t "every fylke"`
+Run from `frontend/`: `npm test -- --watchAll=false --testPathPattern=norway`
 
 Expected: PASS. This is a guard over already-committed data, so it should pass immediately. If it fails, the generated file and the club list have genuinely diverged — rerun `python3 scripts/build-norway-map.py` from the repo root and investigate rather than editing the test.
 
@@ -161,7 +161,7 @@ test("more played than total clamps instead of overshooting the ramp", () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `npm test -- --watchAll=false -t "fylke"`
+Run: `npm test -- --watchAll=false --testPathPattern=shareCard`
 Expected: FAIL — `Cannot find module './shareCard'`
 
 - [ ] **Step 3: Write minimal implementation**
@@ -191,7 +191,7 @@ export function fylkeColor(playedCount, totalCount) {
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `npm test -- --watchAll=false -t "fylke"`
+Run: `npm test -- --watchAll=false --testPathPattern=shareCard`
 Expected: PASS, all six.
 
 - [ ] **Step 5: Commit**
@@ -266,7 +266,7 @@ test("the title carries a colour to draw with", () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `npm test -- --watchAll=false -t "title"`
+Run: `npm test -- --watchAll=false --testPathPattern=shareCard`
 Expected: FAIL — `cardTitle is not a function`
 
 - [ ] **Step 3: Write minimal implementation**
@@ -293,7 +293,7 @@ export function cardTitle(badges) {
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `npm test -- --watchAll=false -t "title"`
+Run: `npm test -- --watchAll=false --testPathPattern=shareCard`
 Expected: PASS, all five.
 
 - [ ] **Step 5: Commit**
@@ -446,7 +446,7 @@ test("reopening after a failure shows the spinner again, not the stale error", a
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `npm test -- --watchAll=false -t "fylke and the stats line"`
+Run: `npm test -- --watchAll=false --testPathPattern=ShareMapDialog`
 Expected: FAIL — `Cannot find module './ShareMapDialog'`
 
 - [ ] **Step 3: Add `drawCard` to `shareCard.js`**
@@ -636,7 +636,7 @@ export default ShareMapDialog;
 
 - [ ] **Step 5: Run the tests**
 
-Run: `npm test -- --watchAll=false -t "ShareMapDialog"` — if that matches nothing, run the file directly: `npm test -- --watchAll=false ShareMapDialog`
+Run: `npm test -- --watchAll=false --testPathPattern=ShareMapDialog`
 
 Expected: all six PASS.
 
@@ -747,7 +747,7 @@ test("a share that genuinely fails still gets the file to the user", async () =>
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `npm test -- --watchAll=false ShareMapDialog`
+Run: `npm test -- --watchAll=false --testPathPattern=ShareMapDialog`
 Expected: FAIL — the four new tests fail because the `Del` button has no handler.
 
 - [ ] **Step 3: Implement the export**
@@ -796,7 +796,7 @@ Wire it to the button:
 
 - [ ] **Step 4: Run the tests**
 
-Run: `npm test -- --watchAll=false ShareMapDialog`
+Run: `npm test -- --watchAll=false --testPathPattern=ShareMapDialog`
 Expected: all ten PASS.
 
 - [ ] **Step 5: Commit**
