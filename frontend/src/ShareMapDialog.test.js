@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import ShareMapDialog from "./ShareMapDialog";
 
 // jsdom implements no canvas at all: getContext returns null, and Path2D does
@@ -114,4 +115,90 @@ test("reopening after a failure shows the spinner again, not the stale error", a
 	expect(
 		screen.queryByText("Kunne ikke hente kartet ditt."),
 	).not.toBeInTheDocument();
+});
+
+function stubExport() {
+	const blob = new Blob(["png"], { type: "image/png" });
+	HTMLCanvasElement.prototype.toBlob = jest.fn((cb) => cb(blob));
+	global.URL.createObjectURL = jest.fn(() => "blob:fake");
+	global.URL.revokeObjectURL = jest.fn();
+	return blob;
+}
+
+const openCard = async () => {
+	render(<ShareMapDialog open onClose={() => {}} />);
+	return screen.findByRole("button", { name: "Del" });
+};
+
+// navigator.canShare/share are not implemented by jsdom, so every test below
+// assigns both before use. That makes each test self-contained regardless of
+// run order, but leaves real state on the shared `navigator` object once a
+// test runs — restore it after each so a later test file (or a rerun in
+// isolation) never inherits a mock from here.
+afterEach(() => {
+	delete navigator.canShare;
+	delete navigator.share;
+});
+
+// userEvent v13's click() is synchronous fireEvent underneath — it does not
+// wait for handleShare's own await chain (toBlob, then navigator.share) to
+// settle. `waitFor` (a real macrotask boundary) is what actually gives that
+// chain room to finish before we assert on it; asserting right after click
+// races it and is flaky depending on how many awaits that particular branch
+// needs.
+
+test("shares the PNG when the browser can share files", async () => {
+	stubCanvas();
+	stubExport();
+	global.fetch = resolves(overview());
+	navigator.canShare = jest.fn(() => true);
+	navigator.share = jest.fn(() => Promise.resolve());
+
+	await userEvent.click(await openCard());
+
+	await waitFor(() => expect(navigator.share).toHaveBeenCalled());
+	expect(global.URL.createObjectURL).not.toHaveBeenCalled();
+});
+
+test("falls back to a download when sharing is unavailable", async () => {
+	stubCanvas();
+	stubExport();
+	global.fetch = resolves(overview());
+	navigator.canShare = undefined;
+	navigator.share = undefined;
+
+	await userEvent.click(await openCard());
+
+	await waitFor(() => expect(global.URL.createObjectURL).toHaveBeenCalled());
+	expect(global.URL.revokeObjectURL).toHaveBeenCalled();
+});
+
+test("cancelling the share sheet is silent, not a download", async () => {
+	stubCanvas();
+	stubExport();
+	global.fetch = resolves(overview());
+	navigator.canShare = jest.fn(() => true);
+	navigator.share = jest.fn(() =>
+		Promise.reject(
+			Object.assign(new Error("cancelled"), { name: "AbortError" }),
+		),
+	);
+
+	await userEvent.click(await openCard());
+
+	await waitFor(() => expect(navigator.share).toHaveBeenCalled());
+	// The user said no. Downloading anyway would be the app overruling them.
+	expect(global.URL.createObjectURL).not.toHaveBeenCalled();
+});
+
+test("a share that genuinely fails still gets the file to the user", async () => {
+	stubCanvas();
+	stubExport();
+	global.fetch = resolves(overview());
+	navigator.canShare = jest.fn(() => true);
+	navigator.share = jest.fn(() => Promise.reject(new Error("no target")));
+
+	await userEvent.click(await openCard());
+
+	await waitFor(() => expect(global.URL.createObjectURL).toHaveBeenCalled());
 });

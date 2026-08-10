@@ -67,6 +67,36 @@ function ShareMapDialog({ open, onClose }) {
 
 	const failed = stats === "error";
 
+	async function handleShare() {
+		const canvas = canvasRef.current;
+		if (!canvas) return;
+
+		const blob = await new Promise((resolve) =>
+			canvas.toBlob(resolve, "image/png"),
+		);
+		if (!blob) return;
+
+		const file = new File([blob], "golfjakten.png", { type: "image/png" });
+
+		if (navigator.canShare?.({ files: [file] })) {
+			try {
+				await navigator.share({ files: [file] });
+				return;
+			} catch (err) {
+				// The user closing the share sheet is not a failure, and silently
+				// downloading instead would be the app overruling them.
+				if (err.name === "AbortError") return;
+			}
+		}
+
+		const url = URL.createObjectURL(blob);
+		const link = document.createElement("a");
+		link.href = url;
+		link.download = "golfjakten.png";
+		link.click();
+		URL.revokeObjectURL(url);
+	}
+
 	return (
 		<Dialog
 			open={open}
@@ -103,7 +133,7 @@ function ShareMapDialog({ open, onClose }) {
 					Lukk
 				</Button>
 				{stats && !failed && (
-					<Button variant="contained" color="success">
+					<Button variant="contained" color="success" onClick={handleShare}>
 						Del
 					</Button>
 				)}
