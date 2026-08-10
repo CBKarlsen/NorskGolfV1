@@ -1,3 +1,5 @@
+import { badgeTitle } from "./badges";
+
 // Untouched fylker sit off the ramp entirely. Interpolating from a pale green
 // would make 0/28 and 1/28 the same colour to the eye, and the first club in a
 // county is the most significant step the card can show.
@@ -15,4 +17,16 @@ export function fylkeColor(playedCount, totalCount) {
 	);
 
 	return `rgb(${r}, ${g}, ${b})`;
+}
+
+// The card shows the tier name, not the badge label. badgeTitle's labels are
+// numeric ("25 klubber"), and printing that beside the real club count puts two
+// different numbers on one card — the smaller one reads as a bug.
+//
+// Bronse is hidden because it is the first few clubs. TIERS already encodes
+// where that band ends, so this checks the tier rather than repeating the
+// rarity number next to the table that defines it.
+export function cardTitle(badges) {
+	const best = badgeTitle(badges);
+	return best && best.tier.name !== "Bronse" ? best.tier : null;
 }
