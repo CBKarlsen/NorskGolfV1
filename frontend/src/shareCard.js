@@ -1,4 +1,5 @@
 import { badgeTitle } from "./badges";
+import { NORWAY, VIEWBOX } from "./norway";
 
 // Untouched fylker sit off the ramp entirely. Interpolating from a pale green
 // would make 0/28 and 1/28 the same colour to the eye, and the first club in a
@@ -29,4 +30,58 @@ export function fylkeColor(playedCount, totalCount) {
 export function cardTitle(badges) {
 	const best = badgeTitle(badges);
 	return best && best.tier.name !== "Bronse" ? best.tier : null;
+}
+
+// The right-hand third of the canvas is open sea below Finnmark — Norway leans
+// hard to the west — so the text block lives there without a scrim over the map.
+const TEXT_RIGHT = VIEWBOX.width - 64;
+const TEXT_MAX_WIDTH = 380;
+const FONT = '"Roboto", "Helvetica", "Arial", sans-serif';
+
+// Google display names are arbitrary length and the gap next to the coastline
+// is fixed, so shrink rather than let a long name run over Trøndelag.
+function fitText(ctx, text, weight, size) {
+	let px = size;
+	ctx.font = `${weight} ${px}px ${FONT}`;
+	while (px > 24 && ctx.measureText(text).width > TEXT_MAX_WIDTH) {
+		px -= 2;
+		ctx.font = `${weight} ${px}px ${FONT}`;
+	}
+}
+
+export function drawCard(
+	ctx,
+	{ regionStats, name, title, played, total, fylkerComplete, fylkerTotal },
+) {
+	ctx.fillStyle = "#ffffff";
+	ctx.fillRect(0, 0, VIEWBOX.width, VIEWBOX.height);
+
+	for (const [fylke, d] of Object.entries(NORWAY)) {
+		const stat = regionStats?.[fylke];
+		ctx.fillStyle = fylkeColor(stat?.playedCount ?? 0, stat?.totalCount ?? 0);
+		ctx.fill(new Path2D(d));
+	}
+
+	ctx.textAlign = "right";
+
+	ctx.fillStyle = "#333333";
+	fitText(ctx, name ?? "", 700, 52);
+	ctx.fillText(name ?? "", TEXT_RIGHT, 880);
+
+	if (title) {
+		ctx.fillStyle = title.color;
+		fitText(ctx, title.name, 700, 34);
+		ctx.fillText(title.name, TEXT_RIGHT, 934);
+	}
+
+	const clubs = `${played} av ${total} klubber`;
+	const fylker = `${fylkerComplete} av ${fylkerTotal} fylker fullført`;
+
+	ctx.fillStyle = "#2E7D32";
+	fitText(ctx, clubs, 700, 40);
+	ctx.fillText(clubs, TEXT_RIGHT, 1040);
+
+	ctx.fillStyle = "#888888";
+	fitText(ctx, fylker, 400, 32);
+	ctx.fillText(fylker, TEXT_RIGHT, 1092);
 }
