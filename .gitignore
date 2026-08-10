@@ -6,3 +6,7 @@ node_modules/
 
 # Superpowers scratch (brainstorm mockups, SDD ledgers)
 .superpowers/
+
+# Cached Geonorge geometry for scripts/build-norway-map.py (~7 MB)
+scripts/.norway-cache/
+__pycache__/

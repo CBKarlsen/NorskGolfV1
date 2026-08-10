@@ -37,9 +37,11 @@ many enough that the picture changes as you play. Coverage per fylke is
 
 ### `scripts/build-norway-map.py` (new)
 
-Build-time only, run by hand, following `scripts/build-club-list.py`. Takes a
-fylke boundary GeoJSON, projects it, simplifies it, rounds the coordinates, and
-writes `frontend/src/norway.js`.
+Build-time only, run by hand, following `scripts/build-club-list.py`. Fetches
+the fylke boundaries from Geonorge, projects them, simplifies them, rounds the
+coordinates, and writes `frontend/src/norway.js`. Responses are cached under
+`scripts/.norway-cache/` (gitignored) so re-tuning the tolerance does not
+re-download 6.7 MB.
 
 The projection is a plain equirectangular fit — longitude and latitude scaled
 linearly into the viewBox, with longitude multiplied by `cos(mean latitude)` so
@@ -56,18 +58,43 @@ exactly.** The script asserts the two key sets are equal and fails loudly
 otherwise, so a mismatch is caught at build time rather than shipping a
 permanently grey fylke.
 
-#### The geodata risk
+#### The geodata risk — resolved, source confirmed
 
-Norway reversed its county mergers in 2024. Many published datasets are the
-11-fylke 2020–2023 split, which does not match the 15 names in
-`golf_clubs.json` (`Akershus`, `Østfold`, `Buskerud`, `Vestfold` and `Telemark`
-all reappeared as separate fylker). Sourcing a 2024-era boundary set is the
-first implementation task and the one with real uncertainty.
+The concern was Norway's 2024 county un-merger: most published datasets are the
+11-fylke 2020–2023 split, which would not match the 15 names in
+`golf_clubs.json`. Kartverket's Geonorge `kommuneinfo` API serves the current
+division and was verified against the club list directly:
 
-If it proves impractical, the fallback is a hand-authored stylised map — 15
-tiles in roughly Norway's arrangement — emitted in the same format. Everything
-downstream of `norway.js` is unchanged either way, because the contract is just
-"fylke name → path string".
+- `GET /fylker` returns exactly 15 fylker, and the name sets match
+  `golf_clubs.json` **exactly in both directions** — zero normalisation, no
+  alias table
+- `GET /fylker/{nr}/omrade` returns the boundary as GeoJSON in EPSG:4258
+  (lon/lat, WGS84-equivalent), no API key, NLOD licence
+- 6.7 MB raw across the 15, simplifying to **18.7 KB** of path strings at a
+  0.8 px tolerance — well inside budget
+
+As a projection sanity check, all 182 clubs were projected and point-in-polygon
+tested against their own fylke: **181 of 182 land inside**. The miss is Drammen
+Golfklubb, 3 px (~3.8 km) outside the simplified Buskerud outline at the
+Drammensfjord boundary — simplification slack, not a data error, and irrelevant
+here because the card draws no club markers.
+
+The stylised-tile fallback is therefore not needed.
+
+#### Known limitation: no islands
+
+The `omrade` endpoint returns **one ring per fylke** — the mainland boundary,
+with islands excluded. Nordland comes back as a single 4,768-point ring, so
+Lofoten, Vesterålen and Senja are absent, as is every coastal skerry. The
+OpenAPI spec confirms there is no generalisation or detail parameter to change
+this (`utkoordsys` and `filtrer` are the only options).
+
+Accepted rather than worked around. The rendered silhouette is unmistakably
+Norway, the fylke borders are what carry the meaning on a choropleth, and at
+1080 px most of the missing islands are smaller than `MIN_RING_AREA` would keep
+anyway. Restoring them means moving to Kartverket's full *Administrative
+enheter* dataset, which is a much heavier download in SOSI/GML — worth doing
+only if the missing coastline actually bothers someone looking at the card.
 
 ### `frontend/src/norway.js` (generated, checked in)
 
@@ -79,6 +106,11 @@ export const NORWAY = { "Akershus": "M...", "Agder": "M...", ... };
 Checked in rather than generated at build time: it changes only when Norway
 does, CRA has no custom build step, and a committed file means the test suite
 and CI need no Python.
+
+Excluded from Biome via `files.includes` in `biome.json`. Generated output
+should not be formatted by hand or by tooling — the alternative is teaching the
+Python generator to reproduce Biome's line-breaking, which is a worse trade
+than one ignore entry.
 
 ### `frontend/src/shareCard.js` (new)
 
