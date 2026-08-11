@@ -23,6 +23,11 @@ test("every shape is a closed path inside the viewBox", () => {
 		const ys = [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) =>
 			Number(m[2]),
 		);
+		// Math.min(...[]) is Infinity and Math.max(...[]) is -Infinity — both
+		// satisfy the bounds checks below, so a regex that stops matching (e.g.
+		// the generator switching to comma-separated coordinates) would pass
+		// silently instead of failing here.
+		expect(xs.length).toBeGreaterThan(0);
 		expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
 		expect(Math.max(...xs)).toBeLessThanOrEqual(VIEWBOX.width);
 		expect(Math.min(...ys)).toBeGreaterThanOrEqual(0);

@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NORWAY } from "./norway";
 import ShareMapDialog from "./ShareMapDialog";
 
 // jsdom implements no canvas at all: getContext returns null, and Path2D does
@@ -9,10 +10,13 @@ function stubCanvas() {
 	const ctx = {
 		calls: [],
 		fillStyle: "",
+		strokeStyle: "",
+		lineWidth: 0,
 		font: "",
 		textAlign: "",
 		fillRect: jest.fn(),
 		fill: jest.fn(),
+		stroke: jest.fn(),
 		fillText: jest.fn(function (text) {
 			this.calls.push(text);
 		}),
@@ -60,11 +64,23 @@ test("draws one shape per fylke and the stats line", async () => {
 	render(<ShareMapDialog open onClose={() => {}} />);
 
 	await screen.findByRole("button", { name: "Del" });
-	// 15 fylker in norway.js, each filled once.
-	expect(ctx.fill).toHaveBeenCalledTimes(15);
+	// One fylke per shape in norway.js, each filled once.
+	expect(ctx.fill).toHaveBeenCalledTimes(Object.keys(NORWAY).length);
 	expect(ctx.calls).toContain("47 av 182 klubber");
 	expect(ctx.calls).toContain("Casper");
 	expect(global.fetch).toHaveBeenCalledWith("/api/overview");
+});
+
+test("strokes a fully collected fylke but leaves a partial one unstroked", async () => {
+	const ctx = stubCanvas();
+	global.fetch = resolves(overview());
+
+	render(<ShareMapDialog open onClose={() => {}} />);
+
+	await screen.findByRole("button", { name: "Del" });
+	// Oslo is 3/3 (complete), Agder is 0/11 (not) — only Oslo should stroke.
+	expect(ctx.stroke).toHaveBeenCalledTimes(1);
+	expect(ctx.stroke.mock.calls[0][0].d).toBe(NORWAY.Oslo);
 });
 
 test("counts only fully collected fylker as complete", async () => {
@@ -170,7 +186,9 @@ test("falls back to a download when sharing is unavailable", async () => {
 	await userEvent.click(await openCard());
 
 	await waitFor(() => expect(global.URL.createObjectURL).toHaveBeenCalled());
-	expect(global.URL.revokeObjectURL).toHaveBeenCalled();
+	// Revoked off the synchronous tick (Important 1 fix), so this needs its own
+	// wait rather than a bare assertion right after the createObjectURL one.
+	await waitFor(() => expect(global.URL.revokeObjectURL).toHaveBeenCalled());
 });
 
 test("cancelling the share sheet is silent, not a download", async () => {
@@ -201,4 +219,24 @@ test("a share that genuinely fails still gets the file to the user", async () =>
 	await userEvent.click(await openCard());
 
 	await waitFor(() => expect(global.URL.createObjectURL).toHaveBeenCalled());
+});
+
+test("a failing export surfaces an error instead of doing nothing", async () => {
+	stubCanvas();
+	// toBlob yielding null is the one export failure that reaches userland
+	// (canvas.toBlob's contract), and none of the download/share machinery
+	// beneath it needs to run for this case.
+	HTMLCanvasElement.prototype.toBlob = jest.fn((cb) => cb(null));
+	global.fetch = resolves(overview());
+
+	const button = await openCard();
+	// handleShare's catch runs on a microtask queued during the synchronous
+	// click dispatch, after userEvent.click's own act() scope has already
+	// closed — act(async () => …) is what actually waits for it and flushes
+	// the resulting setShareError before the assertion below.
+	await act(async () => {
+		await userEvent.click(button);
+	});
+
+	expect(screen.getByText("Kunne ikke dele kartet.")).toBeInTheDocument();
 });

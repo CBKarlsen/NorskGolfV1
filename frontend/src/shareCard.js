@@ -9,6 +9,10 @@ export const UNPLAYED = "#eceff1";
 const RAMP_FROM = [200, 230, 201]; // #C8E6C9
 const RAMP_TO = [46, 125, 50]; // #2E7D32, the app's green
 
+// A fully collected fylke's fill already sits at RAMP_TO, so the stroke has
+// to go darker still to read as a border rather than disappear into the fill.
+const COMPLETE_STROKE = "#1B5E20";
+
 export function fylkeColor(playedCount, totalCount) {
 	if (!totalCount || !playedCount) return UNPLAYED;
 
@@ -58,8 +62,20 @@ export function drawCard(
 
 	for (const [fylke, d] of Object.entries(NORWAY)) {
 		const stat = regionStats?.[fylke];
-		ctx.fillStyle = fylkeColor(stat?.playedCount ?? 0, stat?.totalCount ?? 0);
-		ctx.fill(new Path2D(d));
+		const played = stat?.playedCount ?? 0;
+		const total = stat?.totalCount ?? 0;
+		const path = new Path2D(d);
+
+		ctx.fillStyle = fylkeColor(played, total);
+		ctx.fill(path);
+
+		// A shade difference between 90% and 100% is not reliably visible at
+		// thumbnail size, so a fully collected fylke also gets a darker outline.
+		if (total > 0 && played === total) {
+			ctx.strokeStyle = COMPLETE_STROKE;
+			ctx.lineWidth = 3;
+			ctx.stroke(path);
+		}
 	}
 
 	ctx.textAlign = "right";
