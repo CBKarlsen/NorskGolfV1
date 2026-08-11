@@ -36,14 +36,28 @@ export function cardTitle(badges) {
 	return best && best.tier.name !== "Bronse" ? best.tier : null;
 }
 
-// The right-hand third of the canvas is open sea below Finnmark — Norway leans
-// hard to the west — so the text block lives there without a scrim over the map.
-const TEXT_RIGHT = VIEWBOX.width - 64;
-const TEXT_MAX_WIDTH = 380;
-const FONT = '"Roboto", "Helvetica", "Arial", sans-serif';
+// Southern Norway hugs the west edge, so the bottom-right quadrant is open sea
+// from roughly x=420 down — the widest empty region on the card, and the only
+// one where a long display name fits at a size worth reading. Measured in a
+// browser against the real geometry, not derived from the path data.
+const TEXT_RIGHT = VIEWBOX.width - 56;
+const TEXT_MAX_WIDTH = 560;
 
-// Google display names are arbitrary length and the gap next to the coastline
-// is fixed, so shrink rather than let a long name run over Trøndelag.
+// Inter, because that is what the app actually loads (App.css imports it from
+// Google Fonts, and index.js points the MUI theme at it). MUI's own default
+// stack is "Roboto","Helvetica","Arial" and Roboto is loaded nowhere in this
+// project — asking for it silently yields Helvetica on macOS and Arial on
+// Windows, which is the bug commit 554ff59 fixed for the DOM. Canvas text does
+// not warn about a fallback, so getting this wrong is invisible until someone
+// compares the exported PNG against the page.
+const FONT = '"Inter", sans-serif';
+// Inter is imported at 300/400/600/800 only — 700 is not one of them and would
+// be synthesised.
+const BOLD = 800;
+const REGULAR = 400;
+
+// Google display names are arbitrary length and the gap beside the coastline is
+// fixed, so shrink rather than let a long name run over Rogaland.
 function fitText(ctx, text, weight, size) {
 	let px = size;
 	ctx.font = `${weight} ${px}px ${FONT}`;
@@ -81,23 +95,23 @@ export function drawCard(
 	ctx.textAlign = "right";
 
 	ctx.fillStyle = "#333333";
-	fitText(ctx, name ?? "", 700, 52);
-	ctx.fillText(name ?? "", TEXT_RIGHT, 880);
+	fitText(ctx, name ?? "", BOLD, 68);
+	ctx.fillText(name ?? "", TEXT_RIGHT, 1108);
 
 	if (title) {
 		ctx.fillStyle = title.color;
-		fitText(ctx, title.name, 700, 34);
-		ctx.fillText(title.name, TEXT_RIGHT, 934);
+		fitText(ctx, title.name, BOLD, 44);
+		ctx.fillText(title.name, TEXT_RIGHT, 1170);
 	}
 
 	const clubs = `${played} av ${total} klubber`;
 	const fylker = `${fylkerComplete} av ${fylkerTotal} fylker fullført`;
 
 	ctx.fillStyle = "#2E7D32";
-	fitText(ctx, clubs, 700, 40);
-	ctx.fillText(clubs, TEXT_RIGHT, 1040);
+	fitText(ctx, clubs, BOLD, 52);
+	ctx.fillText(clubs, TEXT_RIGHT, 1250);
 
 	ctx.fillStyle = "#888888";
-	fitText(ctx, fylker, 400, 32);
-	ctx.fillText(fylker, TEXT_RIGHT, 1092);
+	fitText(ctx, fylker, REGULAR, 38);
+	ctx.fillText(fylker, TEXT_RIGHT, 1304);
 }

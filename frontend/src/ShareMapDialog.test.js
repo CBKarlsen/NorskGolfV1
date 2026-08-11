@@ -9,10 +9,10 @@ import ShareMapDialog from "./ShareMapDialog";
 function stubCanvas() {
 	const ctx = {
 		calls: [],
+		fonts: [],
 		fillStyle: "",
 		strokeStyle: "",
 		lineWidth: 0,
-		font: "",
 		textAlign: "",
 		fillRect: jest.fn(),
 		fill: jest.fn(),
@@ -22,6 +22,16 @@ function stubCanvas() {
 		}),
 		measureText: jest.fn(() => ({ width: 100 })),
 	};
+	// Recorded rather than stored, so a test can assert which family the card
+	// asked for. jsdom cannot render, but it can see what was requested.
+	let font = "";
+	Object.defineProperty(ctx, "font", {
+		get: () => font,
+		set: (value) => {
+			font = value;
+			ctx.fonts.push(value);
+		},
+	});
 	HTMLCanvasElement.prototype.getContext = jest.fn(() => ctx);
 	global.Path2D = class {
 		constructor(d) {
@@ -69,6 +79,27 @@ test("draws one shape per fylke and the stats line", async () => {
 	expect(ctx.calls).toContain("47 av 182 klubber");
 	expect(ctx.calls).toContain("Casper");
 	expect(global.fetch).toHaveBeenCalledWith("/api/overview");
+});
+
+test("draws in the font the app actually loads", async () => {
+	const ctx = stubCanvas();
+	global.fetch = resolves(overview());
+
+	render(<ShareMapDialog open onClose={() => {}} />);
+	await screen.findByRole("button", { name: "Del" });
+
+	// App.css imports Inter, and nothing in this project loads Roboto — MUI's
+	// default stack silently resolves to Helvetica on macOS and Arial on
+	// Windows, which is the bug 554ff59 fixed for the DOM. Canvas text never
+	// warns about a fallback, so the exported PNG would just quietly be in the
+	// wrong typeface. Measured in a browser: the Roboto stack resolved to
+	// Helvetica metrics exactly, Inter's differ.
+	expect(ctx.fonts.length).toBeGreaterThan(0);
+	for (const font of ctx.fonts) {
+		expect(font).toContain("Inter");
+	}
+	// Inter is imported at 300/400/600/800 — asking for 700 synthesises it.
+	expect(ctx.fonts.some((f) => f.startsWith("700 "))).toBe(false);
 });
 
 test("strokes a fully collected fylke but leaves a partial one unstroked", async () => {
