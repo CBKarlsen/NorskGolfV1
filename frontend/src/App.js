@@ -4,12 +4,14 @@ import BadgesDialog from "./BadgesDialog";
 import Login from "./Login";
 import MapView from "./MapView";
 import Overview from "./Overview";
+import ShareMapDialog from "./ShareMapDialog";
 import SocialView from "./SocialView";
 import "./App.css";
 
 import BarChartIcon from "@mui/icons-material/BarChart";
 import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
 import GroupIcon from "@mui/icons-material/Group";
+import IosShareIcon from "@mui/icons-material/IosShare";
 import LoginIcon from "@mui/icons-material/Login"; // New icon
 import LogoutIcon from "@mui/icons-material/Logout";
 // --- ICONS ---
@@ -51,6 +53,7 @@ function App() {
 	const [anchorEl, setAnchorEl] = useState(null);
 	const openMenu = Boolean(anchorEl);
 	const [badgesOpen, setBadgesOpen] = useState(false);
+	const [shareOpen, setShareOpen] = useState(false);
 
 	useEffect(() => {
 		// Try to fetch user, but don't block app if it fails (401)
@@ -146,6 +149,14 @@ function App() {
 								>
 									<MenuItem
 										onClick={() => {
+											setShareOpen(true);
+											handleMenuClose();
+										}}
+									>
+										<IosShareIcon fontSize="small" sx={{ mr: 1 }} /> Del kartet
+									</MenuItem>
+									<MenuItem
+										onClick={() => {
 											setBadgesOpen(true);
 											handleMenuClose();
 										}}
@@ -159,6 +170,10 @@ function App() {
 								<BadgesDialog
 									open={badgesOpen}
 									onClose={() => setBadgesOpen(false)}
+								/>
+								<ShareMapDialog
+									open={shareOpen}
+									onClose={() => setShareOpen(false)}
 								/>
 							</>
 						) : (
