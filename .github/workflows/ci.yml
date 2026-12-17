@@ -144,5 +144,10 @@ jobs:
         with:
           workload_identity_provider: projects/778238820195/locations/global/workloadIdentityPools/github/providers/github
           service_account: github-deployer@norskgolf.iam.gserviceaccount.com
+      # firebase-tools@latest (v16+) refuses to run on Node < 22. The build above stays
+      # on Node 20 so it matches what the test job verified; only the CLI needs 22.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       # firebase-tools picks up the credentials the auth step exports.
       - run: npx -y firebase-tools@latest deploy --only hosting --project norskgolf --non-interactive
