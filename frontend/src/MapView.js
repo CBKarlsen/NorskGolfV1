@@ -32,6 +32,10 @@ import { csrfHeaders } from "./api";
 import { PlayedIcon, UnplayedIcon } from "./MapIcons";
 import { haversineKm, nearestUnplayed, stalePositionWarning } from "./nearest";
 
+// CARTO basemap key (https://carto.com/basemaps/apikey). It is sent with every
+// tile request, so it is public by nature - this is not a secret.
+const CARTO_KEY = "cb1_5rdv_1_faf5af583ec1f085cf356e87";
+
 // 1. Map Controller (Kept same)
 function MapController({ focus, onFocusComplete, closePopupTrigger }) {
 	const map = useMap();
@@ -344,8 +348,8 @@ function MapView({ user, focus, onFocusComplete }) {
 				/>
 
 				<TileLayer
-					url="https://cartodb-basemaps-{s}.global.ssl.fastly.net/light_all/{z}/{x}/{y}.png"
-					attribution="&copy; OpenStreetMap &copy; CartoDB"
+					url={`https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png?key=${CARTO_KEY}`}
+					attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, &copy; <a href="https://carto.com/attribution/">CARTO</a>'
 				/>
 
 				{courses.map((course) => {
